@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Kalendár">
+<meta name="theme-color" content="#ffffff">
+<title>Kalendár</title>
+<style>
+:root{--bg:#fff;--card:#fff;--tx:#1a1a1a;--tx2:#666;--bd:#e3e3e3;--nb:#f3f3f1;--acc:#2f6fd6;--per:#fcebeb;--pertx:#791f1f}
+@media (prefers-color-scheme:dark){:root{--bg:#141414;--card:#1f1f1f;--tx:#eee;--tx2:#999;--bd:#333;--nb:#262626;--acc:#7fb0ff;--per:#4a1a1a;--pertx:#f7c1c1}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:-apple-system,system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--tx);padding:calc(env(safe-area-inset-top) + 12px) 14px 40px}
+.wrap{max-width:480px;margin:0 auto}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.top button{font-size:22px;width:44px;height:44px}
+button,select{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:6px 12px}
+#mt{font-size:18px;font-weight:600}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.wd{font-size:12px;color:var(--tx2);text-align:center;margin-bottom:4px}
+.d{aspect-ratio:1;border-radius:9px;border:1px solid var(--bd);background:var(--card);display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:4px 0;font-size:14px}
+.d.out{visibility:hidden}
+.d.sel{outline:2px solid var(--acc);outline-offset:-2px}
+.d.today .n{color:var(--acc);font-weight:700}
+.d.per{background:var(--per)}.d.per .n{color:var(--pertx)}
+.dots{display:flex;gap:2px;flex-wrap:wrap;justify-content:center;min-height:6px}
+.dot{width:7px;height:7px;border-radius:50%;display:inline-block}
+.legend{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0 16px;font-size:12px;color:var(--tx2)}
+.legend span{display:flex;align-items:center;gap:4px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:12px 16px;margin-bottom:16px}
+.row{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--bd);font-size:16px}
+.row:last-child{border-bottom:none}
+.row input{width:22px;height:22px}
+.sum{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.m{background:var(--nb);border-radius:10px;padding:10px 12px}
+.m .l{font-size:13px;color:var(--tx2);display:flex;align-items:center;gap:6px}
+.m .v{font-size:24px;font-weight:600}
+.note{font-size:12px;color:var(--tx2);margin-top:10px}
+textarea{width:100%;height:90px;font-size:12px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--tx);padding:8px;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="top"><button id="prev">‹</button><span id="mt"></span><button id="next">›</button></div>
+<div class="cal"><div class="wd">Po</div><div class="wd">Ut</div><div class="wd">St</div><div class="wd">Št</div><div class="wd">Pi</div><div class="wd">So</div><div class="wd">Ne</div></div>
+<div class="cal" id="cal"></div>
+<div class="legend" id="legend"></div>
+<div class="card"><div id="selt" style="font-weight:600"></div><div id="checks"></div></div>
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+<span style="font-size:18px;font-weight:600">Súhrn</span>
+<select id="scope"><option value="m">Tento mesiac</option><option value="y">Tento rok</option><option value="a">Celkovo</option></select>
+</div>
+<div class="sum" id="sum"></div>
+<div class="note">Kramy sa do súhrnu nezapočítavajú.</div>
+<div class="card" style="margin-top:20px">
+<div style="font-weight:600;margin-bottom:8px">Záloha</div>
+<div style="display:flex;gap:8px"><button id="exp">Exportovať</button><button id="imp">Importovať</button></div>
+<textarea id="bk" placeholder="Sem sa zobrazí záloha, alebo sem vlož zálohu na import"></textarea>
+<div class="note" id="bkmsg"></div>
+</div>
+</div>
+<script>
+const C=[{k:'p',n:'Kramy',c:'#E24B4A'},{k:'s',n:'Sex',c:'#D4537E'},{k:'o',n:'Orál (ona mne)',c:'#7F77DD'},{k:'r',n:'Rukou (ona mne)',c:'#EF9F27'},{k:'m',n:'Masáž (ja jej)',c:'#1D9E75'}];
+const MN=['január','február','marec','apríl','máj','jún','júl','august','september','október','november','december'];
+const SK='intimcal';
+let data={};try{data=JSON.parse(localStorage.getItem(SK)||'{}')}catch(e){}
+const save=()=>{try{localStorage.setItem(SK,JSON.stringify(data))}catch(e){alert('Nepodarilo sa uložiť.')}};
+const key=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const t=new Date();let sel=new Date(t.getFullYear(),t.getMonth(),t.getDate()),vy=sel.getFullYear(),vm=sel.getMonth();
+const $=id=>document.getElementById(id);
+$('legend').innerHTML=C.map(x=>'<span><span class="dot" style="background:'+x.c+'"></span>'+x.n+'</span>').join('');
+function cal(){
+ $('mt').textContent=MN[vm]+' '+vy;
+ const off=(new Date(vy,vm,1).getDay()+6)%7,n=new Date(vy,vm+1,0).getDate();let h='';
+ for(let i=0;i<off;i++)h+='<div class="d out"></div>';
+ for(let i=1;i<=n;i++){const k=key(new Date(vy,vm,i)),e=data[k]||{};
+  h+='<div class="d'+(k===key(sel)?' sel':'')+(k===key(t)?' today':'')+(e.p?' per':'')+'" data-k="'+k+'"><span class="n">'+i+'</span><span class="dots">'+
+  C.filter(x=>x.k!=='p'&&e[x.k]).map(x=>'<span class="dot" style="background:'+x.c+'"></span>').join('')+'</span></div>'}
+ $('cal').innerHTML=h;
+ document.querySelectorAll('.d[data-k]').forEach(b=>b.onclick=()=>{const p=b.dataset.k.split('-');sel=new Date(+p[0],p[1]-1,+p[2]);render()});
+}
+function checks(){
+ $('selt').textContent=sel.getDate()+'. '+MN[sel.getMonth()]+' '+sel.getFullYear()+(key(sel)===key(t)?' (dnes)':'');
+ const e=data[key(sel)]||{};
+ $('checks').innerHTML=C.map(x=>'<label class="row"><input type="checkbox" data-c="'+x.k+'"'+(e[x.k]?' checked':'')+'><span class="dot" style="background:'+x.c+';width:11px;height:11px"></span>'+x.n+'</label>').join('');
+ document.querySelectorAll('#checks input').forEach(i=>i.onchange=()=>{const k=key(sel);data[k]=data[k]||{};
+  if(i.checked)data[k][i.dataset.c]=1;else delete data[k][i.dataset.c];
+  if(!Object.keys(data[k]).length)delete data[k];save();cal();sum()});
+}
+function sum(){
+ const s=$('scope').value;let cnt={s:0,o:0,r:0,m:0},days=0;
+ for(const k in data){const[y,m]=k.split('-').map(Number);
+  if(s==='m'&&(y!==vy||m-1!==vm))continue;if(s==='y'&&y!==vy)continue;
+  let any=false;for(const c in cnt)if(data[k][c]){cnt[c]++;any=true}if(any)days++}
+ const card=(l,v,c)=>'<div class="m"><div class="l">'+(c?'<span class="dot" style="background:'+c+'"></span>':'')+l+'</div><div class="v">'+v+'</div></div>';
+ $('sum').innerHTML=C.filter(x=>x.k!=='p').map(x=>card(x.n,cnt[x.k],x.c)).join('')+card('Aktívne dni',days,'');
+}
+function render(){vy=sel.getFullYear();vm=sel.getMonth();cal();checks();sum()}
+$('prev').onclick=()=>{if(--vm<0){vm=11;vy--}cal();sum()};
+$('next').onclick=()=>{if(++vm>11){vm=0;vy++}cal();sum()};
+$('scope').onchange=sum;
+$('exp').onclick=()=>{$('bk').value=JSON.stringify(data);$('bk').select();
+ try{navigator.clipboard.writeText($('bk').value);$('bkmsg').textContent='Skopírované. Ulož si to napr. do poznámok.'}catch(e){$('bkmsg').textContent='Skopíruj text vyššie a ulož si ho.'}};
+$('imp').onclick=()=>{try{const d=JSON.parse($('bk').value);if(typeof d!=='object')throw 0;
+ if(confirm('Prepísať súčasné dáta zálohou?')){data=d;save();render();$('bkmsg').textContent='Záloha obnovená.'}}catch(e){$('bkmsg').textContent='Neplatná záloha.'}};
+render();
+</script>
+</body>
+</html>
